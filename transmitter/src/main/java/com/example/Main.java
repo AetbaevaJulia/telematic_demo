@@ -1,17 +1,71 @@
 package com.example;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
-public class Main {
-    public static void main(String[] args) {
-        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
-        // to see how IntelliJ IDEA suggests fixing it.
-        System.out.printf("Hello and welcome!");
+import com.example.model.TelemetryBatch;
+import com.example.model.TelemetryPoint;
+import com.example.network.Config;
+import com.example.network.TcpPacketSender;
+import com.example.protocol.WialonPacketSerializer;
+import com.example.repository.TelemetryRepository;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
-        for (int i = 1; i <= 5; i++) {
-            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
-            System.out.println("i = " + i);
+public class Main {
+
+    private static final int BATCH_SIZE = 10;
+    private static final long BATCH_DELAY_MS = 5000L;
+
+    public static void main(String[] args) {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(getEnvOrDefault("DB_URL", "jdbc:postgresql://localhost:5432/telematic"));
+        config.setUsername(getEnvOrDefault("DB_USER", "postgres"));
+        config.setPassword(getEnvOrDefault("DB_PASSWORD", ""));
+        config.setMaximumPoolSize(2);
+
+        Config recipient = Config.fromEnv();
+        TcpPacketSender sender = new TcpPacketSender(recipient);
+        WialonPacketSerializer serializer = new WialonPacketSerializer();
+
+        long lastId = 0L;
+
+        try (HikariDataSource dataSource = new HikariDataSource(config)) {
+            TelemetryRepository repository = new TelemetryRepository(dataSource);
+
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    TelemetryBatch batch = repository.findNextBatch(lastId, BATCH_SIZE);
+
+                    if (!batch.points().isEmpty()) {
+                        List<String> packets = new ArrayList<>(batch.points().size());
+                        for (TelemetryPoint point : batch.points()) {
+                            String packet = serializer.serializeSingleWithCrc(point);
+                            packets.add(packet);
+                            System.out.print(packet);
+                        }
+
+                        sender.sendPackets(packets);
+                        lastId = batch.lastId();
+                    }
+
+                    Thread.sleep(BATCH_DELAY_MS);
+                } catch (SQLException e) {
+                    System.err.println("Ошибка чтения из PostgreSQL: " + e.getMessage());
+                    Thread.sleep(BATCH_DELAY_MS);
+                } catch (IOException e) {
+                    System.err.println("Ошибка TCP-отправки на " + recipient.host() + ":" + recipient.port() + " — " + e.getMessage());
+                    Thread.sleep(BATCH_DELAY_MS);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
+    }
+
+    private static String getEnvOrDefault(String key, String defaultValue) {
+        String value = System.getenv(key);
+        return (value == null || value.isBlank()) ? defaultValue : value;
     }
 }
