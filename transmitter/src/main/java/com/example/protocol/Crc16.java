@@ -10,7 +10,7 @@ public final class Crc16 {
     }
 
     public static int compute(byte[] data) {
-        int crc = 0xFFFF;
+        int crc = 0x0000;
         for (byte b : data) {
             crc ^= (b & 0xFF);
             for (int bit = 0; bit < 8; bit++) {

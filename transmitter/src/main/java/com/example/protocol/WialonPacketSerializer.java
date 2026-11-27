@@ -18,7 +18,7 @@ public class WialonPacketSerializer {
     public String serializeSingleWithCrc(TelemetryPoint point) {
         String body = formatPoint(point);
         String crc = Crc16.computeHex(body);
-        return PacketType.B.getPrefix() + body + "|" + crc + "\r\n";
+        return PacketType.B.getPrefix() + body + crc + "\r\n";
     }
 
     public String serializeBatchWithCrc(List<TelemetryPoint> points) {
@@ -29,7 +29,7 @@ public class WialonPacketSerializer {
                 .map(this::formatPoint)
                 .collect(Collectors.joining("|"));
         String crc = Crc16.computeHex(body);
-        return PacketType.B.getPrefix() + body + "|" + crc + "\r\n";
+        return PacketType.B.getPrefix() + body + crc + "\r\n";
     }
 
     public String formatPoint(TelemetryPoint point) {
@@ -46,7 +46,7 @@ public class WialonPacketSerializer {
         String height = point.height() != null ? String.valueOf(point.height()) : NA;
         String sats = point.sats() != null ? String.valueOf(point.sats()) : NA;
 
-        return String.join(";", date, time, lat1, lat2, lon1, lon2, speed, course, height, sats);
+        return String.join(";", date, time, lat1, lat2, lon1, lon2, speed, course, height, sats, "0.0") + "|";
     }
 
     private String formatCoordinate(Double value) {

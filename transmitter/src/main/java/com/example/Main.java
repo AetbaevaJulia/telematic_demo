@@ -22,7 +22,7 @@ public class Main {
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(getEnvOrDefault("DB_URL", "jdbc:postgresql://localhost:5432/telematic"));
         config.setUsername(getEnvOrDefault("DB_USER", "postgres"));
-        config.setPassword(getEnvOrDefault("DB_PASSWORD", ""));
+        config.setPassword(getEnvOrDefault("DB_PASSWORD", "1234"));
         config.setMaximumPoolSize(2);
 
         Config recipient = Config.fromEnv();
@@ -39,14 +39,9 @@ public class Main {
                     TelemetryBatch batch = repository.findNextBatch(lastId, BATCH_SIZE);
 
                     if (!batch.points().isEmpty()) {
-                        List<String> packets = new ArrayList<>(batch.points().size());
-                        for (TelemetryPoint point : batch.points()) {
-                            String packet = serializer.serializeSingleWithCrc(point);
-                            packets.add(packet);
-                            System.out.print(packet);
-                        }
-
-                        sender.sendPackets(packets);
+                        String batchPacket = serializer.serializeBatchWithCrc(batch.points());
+                        System.out.print(batchPacket);
+                        sender.sendPackets(List.of(batchPacket));
                         lastId = batch.lastId();
                     }
 

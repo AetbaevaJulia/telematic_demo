@@ -7,7 +7,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
@@ -15,8 +17,7 @@ import javax.sql.DataSource;
 public class TelemetryRepository {
 
     private static final String SELECT_POINTS_SQL = """
-            SELECT point_date,
-                   point_time,
+            SELECT ts,
                    lat1,
                    lat2,
                    lon1,
@@ -24,16 +25,15 @@ public class TelemetryRepository {
                    speed,
                    course,
                    height,
-                   sats
-            FROM telemetry_points
+                   satellites
+            FROM wialon_position
             ORDER BY id
             LIMIT ?
             """;
 
     private static final String SELECT_NEXT_BATCH_SQL = """
         SELECT id,
-               point_date,
-               point_time,
+               ts,
                lat1,
                lat2,
                lon1,
@@ -41,8 +41,8 @@ public class TelemetryRepository {
                speed,
                course,
                height,
-               sats
-        FROM telemetry_points
+               satellites
+        FROM wialon_position
         WHERE id > ?
         ORDER BY id ASC
         LIMIT ?
@@ -73,8 +73,8 @@ public class TelemetryRepository {
     }
 
     private TelemetryPoint mapRow(ResultSet rs) throws SQLException {
-        LocalDate date = rs.getObject("point_date", LocalDate.class);
-        LocalTime time = rs.getObject("point_time", LocalTime.class);
+        LocalDate date = rs.getObject("ts", OffsetDateTime.class).toLocalDate();
+        LocalTime time = rs.getObject("ts", OffsetDateTime.class).toLocalTime();
 
         Double lat1 = rs.getObject("lat1", Double.class);
         Character lat2 = readNullableChar(rs, "lat2");
@@ -84,7 +84,7 @@ public class TelemetryRepository {
         Integer speed = rs.getObject("speed", Integer.class);
         Integer course = rs.getObject("course", Integer.class);
         Integer height = rs.getObject("height", Integer.class);
-        Integer sats = rs.getObject("sats", Integer.class);
+        Integer sats = rs.getObject("satellites", Integer.class);
 
         return new TelemetryPoint(date, time, lat1, lat2, lon1, lon2, speed, course, height, sats);
     }
